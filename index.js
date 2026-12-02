@@ -17,7 +17,7 @@ const ffprobeStatic = require('ffprobe-static');
 // One version constant, read by /health AND returned with every recreate prompt, so the
 // tool can record on each video which analyser build wrote its prompt (2026-09-30 —
 // the attribution work: "which prompt change moved virality" needs the version per video).
-const ANALYSER_VERSION = '2.106.1';
+const ANALYSER_VERSION = '2.106.2';
 const unfocusLib = require('./unfocus');
 const focusBlur = require('./focusblur');
 const dehum = require('./dehum');
@@ -107,6 +107,17 @@ async function fetchVideoBuf(u) {
 // without notice — then this returns null and the old path runs exactly as before. Kill switch without a deploy:
 // IG_AGEGATE_ACTOR=off (or another actor id with the same input/output shape).
 const IG_SHORTCODE_RE = /instagram\.com\/(?:[^/?#]+\/)?(?:p|reels?|tv)\/([A-Za-z0-9_-]+)/i;
+// 2.106.2 — Instagram also shares links as instagram.com/<user>/reel/<code>/. The three download paths
+// only recognised instagram.com/(p|reel|reels)/, so that form fell through to the direct-URL fetch and the
+// student saw "URL returned an HTML page instead of a video file" (incidents 2026-10-11, 3× on one link).
+// One canonical form for every Instagram link the shortcode pattern accepts; null = not an Instagram post.
+function igCanonicalUrl(u) {
+  const s = String(u || '');
+  const m = s.match(IG_SHORTCODE_RE);
+  if (!m) return null;
+  const k = ((s.match(/instagram\.com\/(?:[^/?#]+\/)?(p|reels?|tv)\//i) || [])[1] || '').toLowerCase();
+  return `https://www.instagram.com/${k === 'p' ? 'p' : k === 'tv' ? 'tv' : 'reel'}/${m[1]}/`;
+}
 async function ageGateItemUrl(videoUrl, apifyKey) {
   const actor = String(process.env.IG_AGEGATE_ACTOR || 'intropix~instagram-posts-reels-scraper').trim();
   if (!actor || actor === 'off') return null;
@@ -726,14 +737,15 @@ const cloneHandler = async (req, res) => {
     // audio stream at all (Instagram DASH rendition — measured 2026-09-13). Null otherwise.
     let audioSourcePath = null;
 
-    const isInstagram = /instagram\.com\/(p|reel|reels)\//.test(videoUrl);
+    const igCanon = igCanonicalUrl(videoUrl);
+    const isInstagram = !!igCanon;
     const isTikTok = /tiktok\.com\/@[^/]+\/video\/|tiktok\.com\/t\//.test(videoUrl);
 
     let sourceAudio = null; // { title, artist, original } from the source post, when known
     let silentSource = false; // 🔇 2.99.0 — the Instagram download kept a picture-only file (see downloadInstagramViaApify)
     if (isInstagram) {
       try {
-        const igDl = await downloadInstagramViaApify(videoUrl, videoPath);
+        const igDl = await downloadInstagramViaApify(igCanon, videoPath);
         sourceAudio = (igDl && igDl.sourceAudio) || null;
         // 🔇 2.99.0: only the picture could be fetched — the analysis hears no speech. Logged AND returned (silentSource).
         if (igDl && igDl.silent) { silentSource = true; console.warn('[clone] source fetched WITHOUT sound (silent last resort) — speech/script cannot be read'); }
@@ -2401,11 +2413,12 @@ app.post('/api/temp-video', async (req, res) => {
   let tvSilent = false; // 🔇 2.99.0 — set when the Instagram download kept a picture-only file
 
   try {
-    const isInstagram = /instagram\.com\/(p|reel|reels)\//.test(videoUrl);
+    const igCanon = igCanonicalUrl(videoUrl);
+    const isInstagram = !!igCanon;
 
     if (isInstagram) {
       console.log(`[tempvid:${token}] downloading via Apify: ${videoUrl.slice(0, 60)}`);
-      const igDl = await downloadInstagramViaApify(videoUrl, outputPath);
+      const igDl = await downloadInstagramViaApify(igCanon, outputPath);
       if (igDl && igDl.silent) { tvSilent = true; console.warn(`[tempvid:${token}] kept a picture-only file (silent last resort) — no sound in this copy`); }
       // A licensed-music reel: the high-quality rendition has NO audio stream (measured 2026-09-13,
       // see downloadInstagramViaApify) and the sound sits in the other rendition. /api/clone already
@@ -4723,11 +4736,12 @@ app.post('/api/extract-audio', async (req, res) => {
   const inputPath = path.join(tmpDir, 'in.mp4');
   const outPath = path.join(tmpDir, 'out.mp3');
   try {
-    const isInstagram = /instagram\.com\/(p|reel|reels)\//.test(videoUrl);
+    const igCanon = igCanonicalUrl(videoUrl);
+    const isInstagram = !!igCanon;
     const isTikTok = /tiktok\.com\/@[^/]+\/video\/|tiktok\.com\/t\//.test(videoUrl);
 
     if (isInstagram) {
-      const igA = await downloadInstagramViaApify(videoUrl, inputPath);
+      const igA = await downloadInstagramViaApify(igCanon, inputPath);
       // 🔇 2.99.0: a picture-only last-resort file has nothing to extract — say so instead of a raw ffmpeg 500 (reviewer).
       if (igA && igA.silent) return res.status(400).json({ success: false, reason: 'restricted_page', error: 'Instagram only let us fetch this video without its sound right now, so there is no voice to take from it. Try again in a little while.' });
     } else if (isTikTok) {

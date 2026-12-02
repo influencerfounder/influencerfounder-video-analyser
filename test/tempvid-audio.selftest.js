@@ -7,7 +7,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
 const src = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
 const a = src.indexOf("app.post('/api/temp-video'"); const b = src.indexOf("app.get('/api/temp-video", a);
 const block = src.slice(a, b > a ? b : a + 6000);
-ok(/const igDl = await downloadInstagramViaApify\(videoUrl, outputPath\)/.test(block), 'temp-video keeps the Instagram download result');
+ok(/const igDl = await downloadInstagramViaApify\(igCanon, outputPath\)/.test(block), 'temp-video keeps the Instagram download result');
 ok(/if \(igDl && igDl\.audioPath\)/.test(block) && /'-map', '0:v:0', '-map', '1:a:0', '-c', 'copy'/.test(block), 'a separate audio rendition is muxed in losslessly (-c copy)');
 ok(/fs\.unlinkSync\(igDl\.audioPath\)/.test(block), 'the .audiosrc file is cleaned up');
 console.log(`tempvid-audio: ${pass} passed, ${fail} failed`);
