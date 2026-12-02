@@ -17,7 +17,7 @@ const { compile } = require('./compile');
 const { pickCastChanges } = require('./castChange');
 const { reactionsPass } = require('./reactions');
 
-const V2_VERSION = 'v2-1.17.2';
+const V2_VERSION = 'v2-1.17.3';
 const WRITER_MODEL = process.env.V2_WRITER_MODEL || 'claude-sonnet-5';
 const FALLBACK_MODEL = 'claude-sonnet-4-6';
 
@@ -545,7 +545,7 @@ async function pickOutfit({ spec, ff, video, tmp, key, kieKey = '', duration, de
 }
 
 function mount(app, deps) {
-  const { downloadInstagramViaApify, downloadTikTok, detectBeats, tempVideos, cleanOldTempVideos, PYTHON, ffmpegBin, hookMotionScript, geminiShotLog } = deps;
+  const { downloadInstagramViaApify, igCanonicalUrl, downloadTikTok, detectBeats, tempVideos, cleanOldTempVideos, PYTHON, ffmpegBin, hookMotionScript, geminiShotLog } = deps;
   const PY = process.env.V2_PYTHON || PYTHON;
 
   // Phase 3 (2026-10-06): compile again with the job's REFERENCE BINDINGS ("Image 1 is the opening
@@ -682,10 +682,13 @@ function mount(app, deps) {
       // 1. Download (same helpers as v1).
       let silentSource = false;
       const video = path.join(tmp, 'video.mp4');
-      if (/instagram\.com\/(p|reel|reels)\//.test(videoUrl)) {
+      // 2.106.4 (toolscan 2026-12-02): the same canonical form as v1's three download paths — a link written as
+      // instagram.com/<user>/reel/<code>/ (or /tv/) used to fall through to the plain fetch and save the HTML page.
+      const igCanon = typeof igCanonicalUrl === 'function' ? igCanonicalUrl(videoUrl) : null;
+      if (igCanon) {
         // 🔇 v2-1.12.1: the download may keep a picture-only file (silent last resort, 2.99.0) — returned as silentSource
         // so the tool can SAY the original came without sound (toolscan 2026-11-13: the flag had no reader).
-        const igDl = await downloadInstagramViaApify(videoUrl, video);
+        const igDl = await downloadInstagramViaApify(igCanon, video);
         if (igDl && igDl.silent) { silentSource = true; console.warn('[clone-v2] source fetched WITHOUT sound (silent last resort) — speech cannot be read'); }
       } else if (/tiktok\.com\//.test(videoUrl)) {
         await downloadTikTok(videoUrl, video, () => new Promise((resolve, reject) => execFile('yt-dlp', ['-o', video, '-f', 'mp4/best[ext=mp4]/best', '--no-playlist', '--quiet', videoUrl], { timeout: 90000 }, (e) => e ? reject(e) : resolve())));

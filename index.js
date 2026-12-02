@@ -17,7 +17,7 @@ const ffprobeStatic = require('ffprobe-static');
 // One version constant, read by /health AND returned with every recreate prompt, so the
 // tool can record on each video which analyser build wrote its prompt (2026-09-30 —
 // the attribution work: "which prompt change moved virality" needs the version per video).
-const ANALYSER_VERSION = '2.106.3';
+const ANALYSER_VERSION = '2.106.4';
 const unfocusLib = require('./unfocus');
 const focusBlur = require('./focusblur');
 const dehum = require('./dehum');
@@ -5113,7 +5113,7 @@ app.post('/api/text-hooks', async (req, res) => {
 // download helpers and hookmotion.py with v1 (injected here, never copied); v1 is untouched.
 // PRD: docs/prds/RECREATE-V2-PRD.md in the InfluencerFounder docs folder.
 require('./v2/cloneV2').mount(app, {
-  downloadInstagramViaApify, downloadTikTok, detectBeats, tempVideos, cleanOldTempVideos, PYTHON, runRecorded, geminiShotLog,
+  downloadInstagramViaApify, igCanonicalUrl, downloadTikTok, detectBeats, tempVideos, cleanOldTempVideos, PYTHON, runRecorded, geminiShotLog,
   ffmpegBin: SYSTEM_FFMPEG || process.env.FFMPEG_BIN || ffmpegStatic,
   hookMotionScript: path.join(__dirname, 'hookmotion.py'),
 });

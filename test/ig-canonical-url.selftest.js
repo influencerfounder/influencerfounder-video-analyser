@@ -30,4 +30,12 @@ assert.strictEqual((src.match(/const isInstagram = \/instagram/g) || []).length,
 assert.strictEqual((src.match(/const igCanon = igCanonicalUrl\(videoUrl\);/g) || []).length, 3, 'expected 3 download paths using igCanonicalUrl');
 assert.strictEqual((src.match(/downloadInstagramViaApify\(igCanon,/g) || []).length, 3, 'expected 3 downloads fed the canonical link');
 
+// The Recreate NEW route (v2/cloneV2.js) is the fourth download path — the first version of this test read only
+// index.js and missed it (toolscan 2026-12-02, class 12). It must get the helper through deps and use it.
+const v2 = fs.readFileSync(path.join(__dirname, '..', 'v2', 'cloneV2.js'), 'utf8');
+assert.ok(/downloadInstagramViaApify, igCanonicalUrl,/.test(src), 'index.js must pass igCanonicalUrl to the v2 route');
+assert.ok(/const igCanon = typeof igCanonicalUrl === 'function' \? igCanonicalUrl\(videoUrl\)/.test(v2), 'v2 must canonicalise the link');
+assert.ok(/downloadInstagramViaApify\(igCanon, video\)/.test(v2), 'v2 must download the canonical link');
+assert.strictEqual((v2.match(/instagram\\\.com\\\/\(p\|reel\|reels\)/g) || []).length, 0, 'v2 still has the narrow Instagram regex');
+
 console.log(`ig-canonical-url: ${cases.length} link forms + 3 download paths OK`);
